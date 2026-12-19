@@ -20,6 +20,11 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
+      - name: Set up Maven
+        uses: stCarolas/setup-maven@v5
+        with:
+          maven-version: 3.9.6
+
       - name: Cache Maven dependencies
         uses: actions/cache@v4
         with:
@@ -28,6 +33,4 @@ jobs:
           restore-keys: ${{ runner.os }}-maven-
 
       - name: Build and run tests (with JaCoCo coverage)
-        run: ./mvnw verify -B
-        env:
-          JAVA_HOME: ${{ steps.setup-java.outputs.path }}
+        run: mvn verify -B
