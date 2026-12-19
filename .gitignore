@@ -1,0 +1,30 @@
+# Target directory and build artifacts
+target/
+*.jar
+*.war
+*.ear
+
+# IDE files
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Maven
+.m2/
+!.mvn/wrapper/maven-wrapper.jar
+
+# Docker
+.dockerignore
+
+# Test reports
+target/surefire-reports/
+target/failsafe-reports/
