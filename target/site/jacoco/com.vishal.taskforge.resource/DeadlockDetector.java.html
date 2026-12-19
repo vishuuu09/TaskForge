@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DeadlockDetector.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">TaskForge</a> &gt; <a href="index.source.html" class="el_package">com.vishal.taskforge.resource</a> &gt; <span class="el_source">DeadlockDetector.java</span></div><h1>DeadlockDetector.java</h1><pre class="source lang-java linenums">package com.vishal.taskforge.resource;
+
+import java.util.Map;
+import java.util.Set;
+import java.util.HashSet;
+
+/**
+ * Detects deadlocks by checking for cycles in a wait-for graph.
+ *
+ * &lt;p&gt;Nodes are jobs and resources. An edge jobId &amp;rarr; resource means the job
+ * is waiting for that resource; an edge resource &amp;rarr; jobId means the job
+ * holds the resource. A cycle in this graph is a deadlock.
+ */
+<span class="fc" id="L14">public class DeadlockDetector {</span>
+
+    /**
+     * Returns true if the wait-for graph described by {@code holder}
+     * (resource -&gt; job that holds it) and {@code waiter} (job -&gt; resource it
+     * waits for) contains a cycle.
+     */
+    public boolean hasCycle(Map&lt;String, String&gt; holder, Map&lt;String, String&gt; waiter) {
+        // Build adjacency: job -&gt; next job it indirectly waits for.
+        // job A waits for resource R; resource R is held by job B; so A -&gt; B.
+<span class="fc" id="L24">        Set&lt;String&gt; white = new HashSet&lt;&gt;(waiter.keySet());</span>
+<span class="fc" id="L25">        Set&lt;String&gt; gray = new HashSet&lt;&gt;();</span>
+<span class="fc" id="L26">        Set&lt;String&gt; black = new HashSet&lt;&gt;();</span>
+
+<span class="pc bpc" id="L28" title="1 of 2 branches missed.">        for (String job : waiter.keySet()) {</span>
+<span class="nc bnc" id="L29" title="All 2 branches missed.">            if (dfs(job, holder, waiter, white, gray, black)) {</span>
+<span class="nc" id="L30">                return true;</span>
+            }
+<span class="nc" id="L32">        }</span>
+<span class="fc" id="L33">        return false;</span>
+    }
+
+    private boolean dfs(String job,
+                        Map&lt;String, String&gt; holder,
+                        Map&lt;String, String&gt; waiter,
+                        Set&lt;String&gt; white,
+                        Set&lt;String&gt; gray,
+                        Set&lt;String&gt; black) {
+<span class="nc bnc" id="L42" title="All 2 branches missed.">        if (black.contains(job)) return false;</span>
+<span class="nc bnc" id="L43" title="All 2 branches missed.">        if (gray.contains(job)) return true; // back-edge = cycle</span>
+
+<span class="nc" id="L45">        String resource = waiter.get(job);</span>
+<span class="nc bnc" id="L46" title="All 2 branches missed.">        if (resource == null) {</span>
+<span class="nc" id="L47">            black.add(job);</span>
+<span class="nc" id="L48">            white.remove(job);</span>
+<span class="nc" id="L49">            return false;</span>
+        }
+
+<span class="nc" id="L52">        white.remove(job);</span>
+<span class="nc" id="L53">        gray.add(job);</span>
+
+        // Who holds the resource we are waiting for?
+<span class="nc" id="L56">        String heldBy = holder.get(resource);</span>
+<span class="nc" id="L57">        boolean cycle = false;</span>
+<span class="nc bnc" id="L58" title="All 4 branches missed.">        if (heldBy != null &amp;&amp; !heldBy.equals(job)) {</span>
+<span class="nc" id="L59">            cycle = dfs(heldBy, holder, waiter, white, gray, black);</span>
+        }
+
+<span class="nc" id="L62">        gray.remove(job);</span>
+<span class="nc" id="L63">        black.add(job);</span>
+<span class="nc" id="L64">        return cycle;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.11.202310140853</span></div></body></html>

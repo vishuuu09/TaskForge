@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>JobController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">TaskForge</a> &gt; <a href="index.source.html" class="el_package">com.vishal.taskforge.api</a> &gt; <span class="el_source">JobController.java</span></div><h1>JobController.java</h1><pre class="source lang-java linenums">package com.vishal.taskforge.api;
+
+import com.vishal.taskforge.model.Job;
+import com.vishal.taskforge.model.JobRecord;
+import com.vishal.taskforge.model.JobStatus;
+import com.vishal.taskforge.model.Metrics;
+import com.vishal.taskforge.repository.JobRepository;
+import com.vishal.taskforge.worker.WorkerPool;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.net.URI;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Job submission and lifecycle API.
+ *
+ * &lt;p&gt;POST   /jobs                - submit a new job
+ * GET    /jobs                  - list recent job history
+ * GET    /jobs/{id}             - get a job's status
+ * DELETE /jobs/{id}             - cancel a running job
+ * GET    /metrics               - per-algorithm metrics
+ * GET    /schedulers            - list available schedulers
+ * POST   /schedulers/{name}     - switch the active scheduler
+ */
+@RestController
+@RequestMapping(&quot;/jobs&quot;)
+public class JobController {
+
+    private final WorkerPool workerPool;
+    private final JobRepository jobRepository;
+    private final com.vishal.taskforge.config.SchedulerConfig.ActiveAlgorithm activeAlgorithm;
+    private final java.util.Map&lt;String, com.vishal.taskforge.scheduler.Scheduler&gt; schedulers;
+
+    public JobController(WorkerPool workerPool,
+                         JobRepository jobRepository,
+                         com.vishal.taskforge.config.SchedulerConfig.ActiveAlgorithm activeAlgorithm,
+<span class="fc" id="L41">                         java.util.Map&lt;String, com.vishal.taskforge.scheduler.Scheduler&gt; schedulers) {</span>
+<span class="fc" id="L42">        this.workerPool = workerPool;</span>
+<span class="fc" id="L43">        this.jobRepository = jobRepository;</span>
+<span class="fc" id="L44">        this.activeAlgorithm = activeAlgorithm;</span>
+<span class="fc" id="L45">        this.schedulers = schedulers;</span>
+<span class="fc" id="L46">    }</span>
+
+<span class="fc" id="L48">    public record JobRequest(String name, long durationMs, int priority, String resource) {}</span>
+
+    @PostMapping
+    public ResponseEntity&lt;Map&lt;String, Object&gt;&gt; submit(@RequestBody JobRequest request) {
+<span class="pc bpc" id="L52" title="1 of 4 branches missed.">        if (request.name == null || request.name.isBlank()) {</span>
+<span class="fc" id="L53">            return ResponseEntity.badRequest().body(Map.of(&quot;error&quot;, &quot;name is required&quot;));</span>
+        }
+<span class="fc bfc" id="L55" title="All 2 branches covered.">        if (request.durationMs &lt;= 0) {</span>
+<span class="fc" id="L56">            return ResponseEntity.badRequest().body(Map.of(&quot;error&quot;, &quot;durationMs must be positive&quot;));</span>
+        }
+<span class="pc bpc" id="L58" title="1 of 2 branches missed.">        if (request.priority &lt; 0) {</span>
+<span class="nc" id="L59">            return ResponseEntity.badRequest().body(Map.of(&quot;error&quot;, &quot;priority must be non-negative&quot;));</span>
+        }
+
+<span class="fc" id="L62">        Job job = new Job(request.name, request.durationMs, request.priority, request.resource);</span>
+<span class="fc" id="L63">        workerPool.submit(job);</span>
+
+<span class="fc" id="L65">        Map&lt;String, Object&gt; body = new HashMap&lt;&gt;();</span>
+<span class="fc" id="L66">        body.put(&quot;id&quot;, job.getId());</span>
+<span class="fc" id="L67">        body.put(&quot;status&quot;, job.getStatus());</span>
+<span class="fc" id="L68">        body.put(&quot;algorithm&quot;, activeAlgorithm.getValue());</span>
+<span class="fc" id="L69">        return ResponseEntity.created(URI.create(&quot;/jobs/&quot; + job.getId())).body(body);</span>
+    }
+
+    @GetMapping(&quot;/{id}&quot;)
+    public ResponseEntity&lt;Map&lt;String, Object&gt;&gt; getStatus(@PathVariable String id) {
+<span class="nc" id="L74">        List&lt;JobRecord&gt; history = jobRepository.findAll().stream()</span>
+<span class="nc" id="L75">                .filter(r -&gt; id.equals(r.getJobId()))</span>
+<span class="nc" id="L76">                .toList();</span>
+<span class="nc bnc" id="L77" title="All 2 branches missed.">        if (history.isEmpty()) {</span>
+<span class="nc" id="L78">            return ResponseEntity.notFound().build();</span>
+        }
+<span class="nc" id="L80">        JobRecord r = history.get(0);</span>
+<span class="nc" id="L81">        Map&lt;String, Object&gt; body = new HashMap&lt;&gt;();</span>
+<span class="nc" id="L82">        body.put(&quot;id&quot;, r.getJobId());</span>
+<span class="nc" id="L83">        body.put(&quot;status&quot;, r.getStatus());</span>
+<span class="nc" id="L84">        body.put(&quot;algorithm&quot;, r.getAlgorithm());</span>
+<span class="nc" id="L85">        body.put(&quot;waitingTimeMs&quot;, r.getWaitingTimeMs());</span>
+<span class="nc" id="L86">        body.put(&quot;turnaroundTimeMs&quot;, r.getTurnaroundTimeMs());</span>
+<span class="nc" id="L87">        return ResponseEntity.ok(body);</span>
+    }
+
+    @DeleteMapping(&quot;/{id}&quot;)
+    public ResponseEntity&lt;Void&gt; cancel(@PathVariable String id) {
+<span class="nc" id="L92">        workerPool.cancel(id);</span>
+<span class="nc" id="L93">        return ResponseEntity.noContent().build();</span>
+    }
+
+    @GetMapping
+    public ResponseEntity&lt;List&lt;JobRecord&gt;&gt; history() {
+<span class="nc" id="L98">        return ResponseEntity.ok(jobRepository.findAll());</span>
+    }
+
+    @GetMapping(&quot;/metrics&quot;)
+    public ResponseEntity&lt;Map&lt;String, Object&gt;&gt; metrics() {
+        // Aggregate from the repository (best-effort live view).
+<span class="nc" id="L104">        List&lt;JobRecord&gt; all = jobRepository.findAll();</span>
+<span class="nc" id="L105">        Map&lt;String, Object&gt; result = new HashMap&lt;&gt;();</span>
+<span class="nc" id="L106">        Map&lt;String, Long&gt; byAlgo = new HashMap&lt;&gt;();</span>
+<span class="nc bnc" id="L107" title="All 2 branches missed.">        for (JobRecord r : all) {</span>
+<span class="nc" id="L108">            byAlgo.merge(r.getAlgorithm(), 1L, Long::sum);</span>
+<span class="nc" id="L109">        }</span>
+<span class="nc" id="L110">        result.put(&quot;byAlgorithm&quot;, byAlgo);</span>
+<span class="nc" id="L111">        result.put(&quot;total&quot;, all.size());</span>
+<span class="nc" id="L112">        result.put(&quot;queueSize&quot;, workerPool.getQueueSize());</span>
+<span class="nc" id="L113">        result.put(&quot;active&quot;, workerPool.getActiveCount());</span>
+<span class="nc" id="L114">        return ResponseEntity.ok(result);</span>
+    }
+
+    @GetMapping(&quot;/schedulers&quot;)
+    public ResponseEntity&lt;Map&lt;String, Object&gt;&gt; listSchedulers() {
+<span class="fc" id="L119">        Map&lt;String, Object&gt; body = new HashMap&lt;&gt;();</span>
+<span class="fc" id="L120">        body.put(&quot;available&quot;, schedulers.keySet());</span>
+<span class="fc" id="L121">        body.put(&quot;active&quot;, activeAlgorithm.getValue());</span>
+<span class="fc" id="L122">        return ResponseEntity.ok(body);</span>
+    }
+
+    @PostMapping(&quot;/schedulers/{name}&quot;)
+    public ResponseEntity&lt;Map&lt;String, Object&gt;&gt; switchScheduler(@PathVariable String name) {
+<span class="nc bnc" id="L127" title="All 2 branches missed.">        if (!schedulers.containsKey(name)) {</span>
+<span class="nc" id="L128">            return ResponseEntity.status(HttpStatus.BAD_REQUEST)</span>
+<span class="nc" id="L129">                    .body(Map.of(&quot;error&quot;, &quot;unknown scheduler: &quot; + name));</span>
+        }
+<span class="nc" id="L131">        activeAlgorithm.setValue(name);</span>
+<span class="nc" id="L132">        return ResponseEntity.ok(Map.of(&quot;active&quot;, name));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.11.202310140853</span></div></body></html>
