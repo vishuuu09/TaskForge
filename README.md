@@ -47,15 +47,10 @@ TaskForge accepts jobs through a REST API, schedules them with a pluggable algor
 ### Locally (Maven wrapper, JDK 21)
 
 ```bash
-# Git Bash (HOME must point at your user dir so the custom mvnw finds ~/.m2)
-export HOME=/c/Users/91918
-export JAVA_HOME="/c/Program Files/Eclipse Adoptium/jdk-21.0.2.13-hotspot"
-export PATH="$JAVA_HOME/bin:$PATH"
-
 ./mvnw spring-boot:run
 ```
 
-The app starts on `http://localhost:8090`. Open the dashboard at that URL.
+The app starts on `http://localhost:8090` by default (configurable via `server.port` in `application.properties`). Open the dashboard at that URL.
 
 The `application.properties` defaults target PostgreSQL on `localhost:5433` (to avoid clashing with AccessFlow on 5432). For a quick local run without a database, use the test profile:
 
