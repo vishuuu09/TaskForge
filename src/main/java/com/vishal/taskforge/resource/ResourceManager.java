@@ -24,11 +24,24 @@ public class ResourceManager {
     private final ReentrantLock stateLock = new ReentrantLock();
 
     private int acquisitionOrder = 0;
+    private final Map<String, Long> jobAcquisitionOrder = new ConcurrentHashMap<>();
 
     /**
-     * Acquire a single resource for a job. Blocks until the resource is free
-     * or the job's estimated duration elapses. Returns true if acquired.
+     * Records the acquisition order for a job. Jobs that acquire resources earlier
+     * are considered "older" and should be preserved; the youngest (last-acquired)
+     * job in a cycle is the one to fail.
      */
+    public void recordAcquisitionOrder(String jobId) {
+        acquisitionOrder++;
+        jobAcquisitionOrder.put(jobId, (long) acquisitionOrder);
+    }
+
+    /**
+     * Returns the acquisition order for a job, or -1 if not recorded.
+     */
+    public long getAcquisitionOrder(String jobId) {
+        return jobAcquisitionOrder.getOrDefault(jobId, -1L);
+    }
     public boolean acquire(String jobId, String resource, long timeoutMs) {
         ReentrantLock lock = locks.computeIfAbsent(resource, r -> new ReentrantLock());
         boolean acquired;
@@ -43,6 +56,7 @@ public class ResourceManager {
             try {
                 holder.put(resource, jobId);
                 waiter.remove(jobId);
+                jobAcquisitionOrder.put(jobId, (long) acquisitionOrder);
             } finally {
                 stateLock.unlock();
             }
@@ -83,6 +97,16 @@ public class ResourceManager {
         } finally {
             stateLock.unlock();
         }
+    }
+
+    /** Get the holder map (resource -> jobId that holds it). */
+    public Map<String, String> getHolder() {
+        return holder;
+    }
+
+    /** Get the waiter map (jobId -> resource it waits for). */
+    public Map<String, String> getWaiter() {
+        return waiter;
     }
 
     public int getHeldCount() {

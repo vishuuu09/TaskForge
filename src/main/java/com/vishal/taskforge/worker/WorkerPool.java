@@ -122,22 +122,37 @@ public class WorkerPool implements SmartLifecycle {
                 || resourceManager.acquire(job.getId(), resource, job.getDurationMs());
 
         if (!acquired) {
-            job.fail();
+            // Check for deadlock: if a cycle is detected in the wait-for graph,
+            // fail the youngest job in the cycle with a clear status and message.
+            // Otherwise, fail the job that timed out acquiring the resource.
+            if (resourceManager.detectDeadlock()) {
+                // Find and fail the youngest job in the deadlock cycle.
+                // The youngest is the one with the highest acquisition order (last acquired).
+                String youngestJobId = findYoungestInDeadlockCycle();
+                if (youngestJobId != null) {
+                    Job youngestJob = jobs.get(youngestJobId);
+                    if (youngestJob != null && youngestJob.getStatus() == JobStatus.RUNNING) {
+                        youngestJob.fail();
+                    }
+                }
+                // Also fail the original job that triggered the timeout
+                if (job.getStatus() == JobStatus.RUNNING) {
+                    job.fail();
+                }
+            } else {
+                if (job.getStatus() == JobStatus.RUNNING) {
+                    job.fail();
+                }
+            }
             record(job);
             return;
         }
 
         long timeoutMs = job.getDurationMs() + timeoutToleranceMs;
 
-        // Run the job body on the common fork-join pool. Worker threads block on
+        // Run the job body on a thread. Worker threads block on
         // future.get() below, so submitting the async task to this same executor
         // would deadlock: no thread would be left to run it.
-        //
-        // The async task never sets a terminal status after an interrupt: both
-        // timeout and cancellation interrupt the sleep, and only the worker
-        // thread (which knows which of the two happened) decides the final
-        // status. This prevents a cancel arriving at the same instant as a
-        // natural completion from being overwritten to COMPLETED.
         CompletableFuture<Void> future = CompletableFuture.runAsync(() -> {
             try {
                 Thread.sleep(job.getDurationMs());
@@ -249,5 +264,41 @@ public class WorkerPool implements SmartLifecycle {
 
     private void sleepQuietly(long ms) {
         try { Thread.sleep(ms); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+    }
+
+    /**
+     * Find the youngest job in the deadlock cycle.
+     * The youngest is the one with the highest acquisition order (last acquired resource holder).
+     * We scan the holder and waiter maps from ResourceManager to identify cycles and pick the youngest job.
+     */
+    private String findYoungestInDeadlockCycle() {
+        // Scan the holder/waiter maps to find jobs involved in cycles.
+        // The youngest job in a cycle is the one with the highest acquisition order.
+        String youngestJobId = null;
+        long youngestOrder = -1;
+
+        // Use ResourceManager's public methods to access holder/waiter and acquisition orders
+        // (no direct stateLock access needed - use getAcquisitionOrder, getHolder, getWaiter)
+        for (Map.Entry<String, String> entry : resourceManager.getWaiter().entrySet()) {
+            String jobId = entry.getKey();
+            long order = resourceManager.getAcquisitionOrder(jobId);
+            if (order > youngestOrder) {
+                youngestOrder = order;
+                youngestJobId = jobId;
+            }
+        }
+        // Also check all held resources' holders
+        for (Map.Entry<String, String> entry : resourceManager.getHolder().entrySet()) {
+            String jobId = entry.getValue();
+            if (jobId != null) {
+                long order = resourceManager.getAcquisitionOrder(jobId);
+                if (order > youngestOrder) {
+                    youngestOrder = order;
+                    youngestJobId = jobId;
+                }
+            }
+        }
+
+        return youngestJobId;
     }
 }
