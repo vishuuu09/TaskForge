@@ -52,7 +52,7 @@ TaskForge accepts jobs through a REST API, schedules them with a pluggable algor
 
 The app starts on `http://localhost:8090` by default (configurable via `server.port` in `application.properties`). Open the dashboard at that URL.
 
-The `application.properties` defaults target PostgreSQL on `localhost:5433` (to avoid clashing with AccessFlow on 5432). For a quick local run without a database, use the test profile:
+The `application.properties` defaults target PostgreSQL on `localhost:5433` (configurable via `spring.datasource.url`). For a quick local run without a database, use the test profile:
 
 ```bash
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=test
@@ -177,7 +177,7 @@ curl http://localhost:8090/actuator/prometheus
 - **Resource manager:** per-resource `ReentrantLock` with `tryLock` timeout; a wait-for graph DFS detects deadlocks and fails the job.
 - **Deadlock detector:** DFS cycle detection on the wait-for graph (`DeadlockDetector`).
 - **Metrics:** `MetricsRegistry` holds per-algorithm `Metrics` (submissions, completions, failures, avg wait/turnaround). Exposed via `/jobs/metrics` and `/actuator/prometheus`.
-- **Ports** (8090/5433/9090/3000) avoid clashes with AccessFlow (8080/5432/6379) when both run on the same machine.
+- **Ports** (8090/5433/9090/3000) are used by app/db/prometheus/grafana respectively.
 
 ## Dashboard
 
@@ -190,6 +190,10 @@ The HTML5 dashboard at `/` shows live stats (queue size, active jobs, completed/
 GitHub Actions builds with the Maven wrapper, runs the full test suite, and enforces JaCoCo coverage on every push and PR:
 
 [![CI](https://github.com/vishuuu09/taskforge/actions/workflows/ci.yml/badge.svg)](https://github.com/vishuuu09/taskforge/actions)
+
+## Built with AI-assisted development (Claude Code)
+
+This project was developed with AI-assisted development using Claude Code. The generated code was reviewed and tested by the author before being committed.
 
 ## License
 
