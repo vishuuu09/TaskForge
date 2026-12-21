@@ -84,7 +84,15 @@ Services:
 ./mvnw test
 ```
 
-18 tests across scheduler, worker-pool, deadlock, resource, and controller layers. JaCoCo enforces a 50% line-coverage minimum on `verify`:
+77 tests across scheduler, worker-pool, deadlock, resource, controller, service, and model layers. JaCoCo enforces a 50% line-coverage minimum on `verify`; real results:
+
+| Metric | Covered | Total | Percent |
+|--------|---------|-------|---------|
+| Line (overall) | 510 | 537 | 94.97% |
+| Branch (overall) | 113 | 135 | 83.70% |
+| Line (scheduler pkg) | 57 | 60 | 95.00% |
+| Line (worker pkg) | 100 | 118 | 84.75% |
+| Line (resource pkg) | 67 | 67 | 100.00% |
 
 ```bash
 ./mvnw verify

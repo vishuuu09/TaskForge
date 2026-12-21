@@ -17,10 +17,12 @@ public class Metrics {
     private long totalWaitingTimeMs;
     private long totalTurnaroundTimeMs;
     private Instant lastUpdated;
+    private Instant windowStart;
 
     public Metrics(String algorithm) {
         this.algorithm = algorithm;
         this.lastUpdated = Instant.now();
+        this.windowStart = lastUpdated;
     }
 
     public synchronized void recordCompletion(Job job) {
@@ -72,7 +74,7 @@ public class Metrics {
     }
 
     private Instant submittedWindowStart() {
-        return lastUpdated;
+        return windowStart;
     }
 
     public Instant getLastUpdated() {
