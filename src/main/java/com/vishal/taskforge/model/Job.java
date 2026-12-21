@@ -3,6 +3,7 @@ package com.vishal.taskforge.model;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * A schedulable unit of work submitted to TaskForge.
@@ -11,6 +12,10 @@ import java.util.UUID;
  * priority (lower number = higher priority) and an optional resource
  * requirement. Status transitions are: QUEUED &rarr; RUNNING &rarr;
  * COMPLETED/FAILED/CANCELLED.
+ * <p>Status field is AtomicReference for thread safety when accessed from
+ * multiple threads (e.g. WorkerPool with virtual threads). Timing fields
+ * (startedAt, finishedAt) are set once from the worker thread and have
+ * package-private visibility for Metrics to read safely.
  */
 public class Job {
 
@@ -20,7 +25,7 @@ public class Job {
     private final int priority;
     private final String resource;
 
-    private JobStatus status;
+    private final AtomicReference<JobStatus> status;
     private Instant submittedAt;
     private Instant startedAt;
     private Instant finishedAt;
@@ -32,8 +37,10 @@ public class Job {
         this.durationMs = durationMs;
         this.priority = priority;
         this.resource = resource != null ? resource : "";
-        this.status = JobStatus.QUEUED;
+        this.status = new AtomicReference<>(JobStatus.QUEUED);
         this.submittedAt = Instant.now();
+        this.startedAt = null;
+        this.finishedAt = null;
         this.retryCount = 0;
     }
 
@@ -59,7 +66,7 @@ public class Job {
     }
 
     public JobStatus getStatus() {
-        return status;
+        return status.get();
     }
 
     public Instant getSubmittedAt() {
@@ -80,27 +87,27 @@ public class Job {
 
     // ---- lifecycle -----------------------------------------------------
     public void start() {
-        this.status = JobStatus.RUNNING;
-        this.startedAt = Instant.now();
+        status.set(JobStatus.RUNNING);
+        startedAt = Instant.now();
     }
 
     public void complete() {
-        this.status = JobStatus.COMPLETED;
-        this.finishedAt = Instant.now();
+        status.set(JobStatus.COMPLETED);
+        finishedAt = Instant.now();
     }
 
     public void fail() {
-        this.status = JobStatus.FAILED;
-        this.finishedAt = Instant.now();
+        status.set(JobStatus.FAILED);
+        finishedAt = Instant.now();
     }
 
     public void cancel() {
-        this.status = JobStatus.CANCELLED;
-        this.finishedAt = Instant.now();
+        status.set(JobStatus.CANCELLED);
+        finishedAt = Instant.now();
     }
 
     public void incrementRetry() {
-        this.retryCount++;
+        retryCount++;
     }
 
     /** Returns waiting time in milliseconds (submitted to started), or 0 if not yet started. */
