@@ -213,6 +213,8 @@ public class WorkerPool implements SmartLifecycle {
         if (job != null && job.getStatus() == JobStatus.RUNNING) {
             job.cancel();
         }
+        // Remove from scheduler queue if the job is queued
+        scheduler.remove(jobId);
         CompletableFuture<Void> f = running.remove(jobId);
         if (f != null) {
             f.cancel(true);
