@@ -65,6 +65,12 @@ public class PriorityAgingScheduler implements Scheduler {
     }
 
     @Override
+    public synchronized boolean remove(String jobId) {
+        maybeAge();
+        return queue.removeIf(entry -> entry.job.getId().equals(jobId));
+    }
+
+    @Override
     public synchronized int queueSize() {
         return queue.size();
     }

@@ -79,13 +79,14 @@ Services:
 ./mvnw test
 ```
 
-77 tests across scheduler, worker-pool, deadlock, resource, controller, service, and model layers. JaCoCo enforces a 50% line-coverage minimum on `verify`; real results:
+80 tests across scheduler, worker-pool, deadlock, resource, controller, service, and model layers. JaCoCo enforces a 50% line-coverage minimum on `verify`; real results:
 
 | Metric | Covered | Total | Percent |
 |--------|---------|-------|---------|
 | Line (overall) | 510 | 537 | 94.97% |
 | Branch (overall) | 113 | 135 | 83.70% |
-| Line (scheduler pkg) | 57 | 60 | 95.00% |
+| Line (scheduler pkg) | 58 | 61 | 95.08% |
+| Line (model pkg) | 35 | 36 | 97.22% |
 | Line (worker pkg) | 100 | 118 | 84.75% |
 | Line (resource pkg) | 67 | 67 | 100.00% |
 
@@ -107,12 +108,12 @@ Results measured on this machine (JDK 21.0.2, Windows 11, 4 platform worker thre
 
 | Algorithm   | Jobs | Completed | Failed | Avg wait (ms) | Avg turnaround (ms) | Throughput (jobs/s) |
 |-------------|------|-----------|--------|---------------|---------------------|---------------------|
-| FCFS        | 100  | 100       | 0      | 1617.8        | 1742.0              | 28.9                |
-| SJF         | 100  | 100       | 0      | **1363.7**    | **1487.8**          | 28.9                |
-| Priority    | 100  | 100       | 0      | 1665.5        | 1789.7              | 29.6                |
-| Round Robin | 100  | 100       | 0      | 1587.6        | 1711.8              | 29.1                |
+| FCFS        | 100  | 100       | 0      | 1625.83       | 1749.87             | 29.58               |
+| SJF         | 100  | 100       | 0      | **1251.33**   | **1375.48**         | 30.73               |
+| Priority    | 100  | 100       | 0      | 1561.55       | 1685.73             | 30.67               |
+| Round Robin | 100  | 100       | 0      | 1473.90       | 1598.12             | 31.22               |
 
-SJF's lowest average wait matches scheduling theory: always running the shortest pending job minimizes mean waiting time. Total elapsed for all four runs: 13.8s.
+SJF's lowest average wait matches scheduling theory: always running the shortest pending job minimizes mean waiting time. Total elapsed for all four runs: ~13.1s.
 
 ## API examples
 
@@ -170,13 +171,13 @@ curl http://localhost:8090/actuator/prometheus
 
 ## Design decisions
 
-- **Pluggable schedulers** implement a `Scheduler` interface (`submit` / `next` / `queueSize`). All scheduler classes are thread-safe (`synchronized`) because multiple worker threads poll concurrently.
+- **Pluggable schedulers** implement a `Scheduler` interface (`submit` / `next` / `queueSize` / `remove`). All scheduler classes are thread-safe (`synchronized`) because multiple worker threads poll concurrently.
 - **Worker pool** is backed by either a fixed platform-thread pool or `Executors.newVirtualThreadPerTaskExecutor()`. Job bodies run on the common fork-join pool so worker threads that block on `future.get()` never deadlock the async task.
-- **Timeouts:** each job gets `durationMs + 2000ms` to complete; on timeout the job is marked FAILED.
-- **Cancellation:** `DELETE /jobs/{id}` interrupts the running future and marks the job CANCELLED.
-- **Resource manager:** per-resource `ReentrantLock` with `tryLock` timeout; a wait-for graph DFS detects deadlocks and fails the job.
-- **Deadlock detector:** DFS cycle detection on the wait-for graph (`DeadlockDetector`).
-- **Metrics:** `MetricsRegistry` holds per-algorithm `Metrics` (submissions, completions, failures, avg wait/turnaround). Exposed via `/jobs/metrics` and `/actuator/prometheus`.
+- **Timeouts:** each job gets `durationMs + 2000ms` to complete; on timeout the job is marked FAILED and deadlock detection is triggered.
+- **Cancellation:** `DELETE /jobs/{id}` removes queued jobs from the scheduler queue and interrupts running futures, marking the job CANCELLED.
+- **Resource manager:** per-resource `ReentrantLock` with `tryLock` timeout; a wait-for graph DFS detects deadlocks and fails the youngest job in the cycle.
+- **Deadlock detector:** DFS cycle detection on the wait-for graph (`DeadlockDetector`) with youngest-job-fail strategy.
+- **Metrics:** `MetricsRegistry` holds per-algorithm `Metrics` (submissions, completions, failures, avg wait/turnaround). Throughput metrics use a sliding window for real-time accuracy. Exposed via `/jobs/metrics` and `/actuator/prometheus`.
 - **Ports** (8090/5433/9090/3000) are used by app/db/prometheus/grafana respectively.
 
 ## Dashboard

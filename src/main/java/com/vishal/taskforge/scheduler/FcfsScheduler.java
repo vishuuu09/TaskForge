@@ -27,6 +27,11 @@ public class FcfsScheduler implements Scheduler {
     }
 
     @Override
+    public synchronized boolean remove(String jobId) {
+        return queue.removeIf(job -> job.getId().equals(jobId));
+    }
+
+    @Override
     public synchronized int queueSize() {
         return queue.size();
     }

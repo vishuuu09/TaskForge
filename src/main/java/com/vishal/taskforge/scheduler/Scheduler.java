@@ -16,6 +16,9 @@ public interface Scheduler {
     /** Remove and return the next job to run, or empty if the queue is empty. */
     Optional<Job> next();
 
+    /** Remove a specific job from the ready queue (used on cancellation). Returns true if removed. */
+    boolean remove(String jobId);
+
     /** Current number of jobs waiting in the queue. */
     int queueSize();
 
