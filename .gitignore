@@ -27,4 +27,7 @@ Thumbs.db
 
 # Test reports
 target/surefire-reports/
-target/failsafe-reports/
+target/failsafe-reports/*.log
+*-output.txt
+try-compile*.cmd
+body.json
